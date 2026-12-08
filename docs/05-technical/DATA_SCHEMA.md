@@ -32,4 +32,27 @@
 
 schemaVersion، appVersion، engineVersion، packVersion و نرخ‌های snapshot مستقل‌اند. پیش از مهاجرت پشتیبان امن تهیه و بازیابی آزمون شود؛ شکست مهاجرت داده اصلی را دست‌نخورده نگه دارد. نتیجه نهایی با update جایگزین نمی‌شود؛ نسخه اصلاحی و رابطه supersedes ثبت می‌شود.
 
+
+## تکمیل قراردادهای فقهی و مالی پس از بازبینی
+
+| موجودیت/بُعد | فیلدهای مفهومی لازم |
+| --- | --- |
+| TaqlidContext / TaqlidTransition | packSet نسخه‌دار، نقش و دامنه هر بسته، زمینه قبلی/جدید، effectiveAt، مستند و reviewStatus |
+| Ruling / Resolution | rulingKind مستقل از resolutionStatus، اعتبار منبع، reasonCodes، missingFacts، nextAction |
+| Lot / LotAllocation / LedgerEvent | مقدار اولیه/remainingQuantity، واحد، منشأ، سابقه تخمیس و نسخه اثبات، تخصیص برداشت و ruleRef |
+| Disposal / Acquisition | مقدار فروخته/تبدیل‌شده، disposedCostBasis و realizedProceedsDelta، ارز/زمان، پیوند اتمی انتقال |
+| Debt / DeductionAllocation | debtPurpose، originPeriodId، linkedAssetId اختیاری، dueStatus، dueAt، ارز، مانده، پرداخت و مقدار کسرشده در هر دوره |
+| PaymentFundingPlan | منبع عین/مال دارای سابقه تخمیس/درآمد دوره جدید/مختلط/نامعلوم، تخصیص منشأ، قاعده و نسخه سناریو |
+| PeriodPolicy | periodMode، calendarSystem، مبنای مرز دوره و وضعیت احراز؛ جدا از نمونه KhumsPeriod |
+| SettlementRecord | نوع اقدام، actorId، mandateSnapshotId، actedAt، مرجع، مبلغ/مال، شروط/مدت، اثر احرازشده و شاهد خصوصی |
+| ServiceCatalog / AuthorizationSnapshot | نسخه خدمت، اعتبار زمانی/ابطال و شاهد اختیار در لحظه عمل؛ مستقل از Pack |
+| ValuationSnapshot | valuationBasis، زمان مؤثر/دریافت، bid/ask یا مبنای مصوب دیگر، ارز و منبع |
+| CalculationSnapshot | زمینه و packSet کامل، سیاست دوره/گردکردن، نرخ‌ها و نسخه برنامه منبع پرداخت |
+
+این فهرست فیلد، طرح پایگاه داده اجرایی نیست. ثبت تفاضل فروش اثبات تعلق خمس به آن نیست. settled، paid و covered در موجودیت‌های مختلف معانی مستقل دارند.
+
+periodMode در قرارداد می‌تواند single_annual، per_income_anniversary، dual_business_personal یا unestablished باشد؛ این عناوین مدل‌سازی‌اند و مشروعیت یا پوشش هیچ‌یک مفروض نیست. calendarSystem شامل jalali، hijri_lunar و gregorian است و مبنای قمری/رؤیت نیز باید جدا ثبت شود. هر پرونده می‌تواند چند دوره مرتبط داشته باشد. محدودکردن قابلیت MVP به یک حالت، محدودیت اعلام‌شده است و باقی حالات به out_of_pack_coverage می‌روند.
+
+SettlementRecord از قبض پرداخت مستقل است و بدون انتقال فوری وجه هم می‌تواند وجود داشته باشد. نسخه اختیار در لحظه عمل حفظ می‌شود؛ ابطال بعدی به‌تنهایی مجوز بازنویسی اثر عمل گذشته نیست و اثر شرعی آن نیازمند بررسی معتبر است.
+
 پیوندها: [دارایی](../03-financial/ASSET_MANAGEMENT.md)، [ارز](../03-financial/MULTI_CURRENCY.md)، [آزمون](../07-quality/TESTING_STRATEGY.md).
