@@ -55,3 +55,7 @@
 ### طراحی محاسبه مبتنی بر جزوه
 
 پیش‌نویس قابل بازبینیِ [دفتر استخراج قواعد](docs/content/khamenei/design/KHUMS_RULE_CATALOG_FA.md)، [نقشه تصمیم و داده](docs/content/khamenei/design/KHUMS_DECISION_SPEC_FA.md) و [سناریوهای بررسی](docs/content/khamenei/design/KHUMS_REVIEW_CASES_FA.md) برای بسته خامنه‌ای تدوین شده است. این‌ها سه سند تحلیلِ مشتق از جزوه‌اند، جدا از سه متن منبع و ۴۱ سند راهبردی. قواعد عملیاتی یا تأیید علمی نیستند؛ دو ابهام منتظر پاسخ مالک باز مانده‌اند.
+
+### تکمیل نگاشت و مسیر کاربر
+
+[گزارش تطبیق منابع](docs/content/khamenei/design/KHUMS_SOURCE_AUDIT_FA.md) هر ۳۶ ردیف جزوه و دامنه ۴۴ سناریو را بازخوانی می‌کند؛ [دفتر مکمل](docs/content/khamenei/design/KHUMS_SUPPLEMENTARY_RULES_FA.md) ۱۶ استخراج محدود از دو کتاب با صفحه چاپی/شماره مسئله دارد. [قرارداد پول و زمان](docs/content/khamenei/design/KHUMS_MONEY_CONTRACT_FA.md) و [مسیر ساده کاربر](docs/content/khamenei/design/KHUMS_USER_JOURNEY_FA.md) پیش‌نویس طراحی‌اند، نه اپ یا قواعد تأییدشده. بررسی توسط همان عامل است؛ تأیید علمی مستقل و B01/B02 همچنان بازند.
