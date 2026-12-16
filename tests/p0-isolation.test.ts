@@ -70,4 +70,23 @@ describe('P0-10: Core Platform Isolation & Safety Boundary Static Audit', () => 
       }
     }
   });
+
+  it('uses zero implicit system clock or randomness APIs inside src/core modules', () => {
+    const files = readCoreFiles();
+    const forbiddenNonDeterministicPatterns: readonly RegExp[] = [
+      /\bnew\s+Date\s*\(/,
+      /\bDate\.(now|parse|UTC)\s*\(/,
+      /\bMath\.random\s*\(/,
+      /\bcrypto\.randomUUID\s*\(/,
+    ];
+
+    for (const file of files) {
+      for (const pattern of forbiddenNonDeterministicPatterns) {
+        expect(
+          pattern.test(file.content),
+          `${file.fileName} matched forbidden non-deterministic API ${pattern}`
+        ).toBe(false);
+      }
+    }
+  });
 });

@@ -163,3 +163,11 @@ OWNER-ANS-004، دامنه ۱/۵ و ۱/۱۰ را نخستین حساب گذشت�
 
 مسیر createCase برای فضای کاری دارای فقط گزارش واردشده نیز جایگزینی صریح می‌خواهد؛ حذف بی‌اطلاع گزارش قبلی رفع شد. آزمون رگرسیون Codex افزوده شد؛ ۵۳ آزمون موفق. این وضعیت تأیید علمی یا انتشار محصول نیست.
 
+## تثبیت پذیرش و کنترل خودکار P0 — ۲۰۲۶-۱۲-۱۶ (`gemini/p0-acceptance-ci`)
+
+- تدوین [P0_ACCEPTANCE_MATRIX_FA.md](docs/planning/P0_ACCEPTANCE_MATRIX_FA.md) و [P0_EXIT_REPORT_FA.md](docs/planning/P0_EXIT_REPORT_FA.md) از مبنای `main` (`b36112bad09501487e173b31b2424b053fb3982e`) با ثبت صریح محدودیت‌ها، موارد بررسی‌نشده و جدایی پایان فنی P0 از دروازه‌های علمی/امنیتی/انتشار.
+- افزودن اسکریپت چندسکویی بدون وابستگی `scripts/verify-p0.mjs` و فرمان `npm run verify:p0` برای اجرای fail-fast بررسی نوع، بررسی استقلال هسته با `tsconfig.core.json`، ساخت و آزمون در `UTC`، `Asia/Tehran` و `America/Los_Angeles`.
+- افزودن گردش کار کم‌دسترسی `.github/workflows/p0-ci.yml` برای `push` و `pull_request` به `main` با `contents: read`، بدون `secrets`/`pull_request_target`/انتشار، و با قفل‌کردن `actions/checkout@v7.0.1` (`3d3c42e5aac5ba805825da76410c181273ba90b1`) و `actions/setup-node@v7.2.0` (`8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce`) روی Node 24 LTS.
+- افزودن ۱ آزمون ایستا در `tests/p0-isolation.test.ts` برای تضمین نبود `Date`/`Math.random` در `src/core` با حفظ تمام ۵۳ آزمون پیشین (مجموع ۵۴ آزمون). اجرای محلی `verify:p0` موفق بود؛ اجرای واقعی GitHub Actions پس از ارسال PR روی GitHub ارزیابی می‌شود و دروازه‌های `DOC-03`، `G2`، `G3`، `G4a`، `G4b` همچنان بازند.
+
+
