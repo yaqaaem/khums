@@ -188,7 +188,7 @@ export interface CalculationSnapshot {
   readonly openAssumptionsFa: readonly string[];
 }
 
-export const P0_ENGINE_VERSION = '0.1.1-p0-synthetic';
+export const P0_ENGINE_VERSION = '0.1.2-p0-synthetic';
 
 /**
  * Pure ES2022 integer Gregorian calendar math (Howard Hinnant civil-to-days).
@@ -264,9 +264,12 @@ function canonicalStringify(value: unknown, ancestors = new Set<object>()): stri
       return '["array",[' + Array.from(value, item => canonicalStringify(item, ancestors)).join(',') + ']]';
     }
     const record = value as Record<string, unknown>;
-    const entries = Object.keys(record).sort().map(key =>
-      '[' + JSON.stringify(key) + ',' + canonicalStringify(record[key], ancestors) + ']'
-    );
+    const entries = Object.keys(record)
+      .filter((key) => record[key] !== undefined)
+      .sort()
+      .map((key) =>
+        '[' + JSON.stringify(key) + ',' + canonicalStringify(record[key], ancestors) + ']'
+      );
     return '["object",[' + entries.join(',') + ']]';
   } finally {
     ancestors.delete(value);
