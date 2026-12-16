@@ -31,6 +31,29 @@
 
 کلید غیرقابل‌انتقال دستگاه با بازیابی فایل DB روی گوشی جدید الزاماً کار نمی‌کند؛ بازیابی مجاز از پشتیبان کاربر باید داده را با کلید تازه و پس از احراز مجاز وارد کند. FLAG_SECURE و حفاظت نمای اخیر برای صفحات حساس بررسی و با نیاز اشتراک انتخابی و دسترس‌پذیری آزمون شوند؛ ادعای منع همه روش‌های تصویربرداری نداشته باشیم.
 
-مرجع رفتار backup: [مستندات رسمی Android](https://developer.android.com/identity/data/autobackup). شماره targetSdk، حداقل SDK و نسخه PHP در این اصلاح تثبیت نمی‌شوند؛ الزامات جاری هنگام شروع ساخت و انتشار با شاهد رسمی و تاریخ بررسی ثبت خواهند شد.
+مرجع رفتار backup: [مستندات رسمی Android Auto Backup](https://developer.android.com/identity/data/autobackup). شماره `targetSdk`، حداقل SDK و نسخه PHP در این سند تثبیت نمی‌شوند؛ الزامات جاری هنگام شروع ساخت و انتشار (`TECH-01`) با شاهد رسمی و تاریخ بررسی ثبت خواهند شد.
 
-پیوندها: [معماری](ARCHITECTURE.md)، [انتشار](../07-quality/RELEASE_CHECKLIST.md).
+---
+
+## الزامات فنی احرازشده اندروید و Capacitor برای بسته P1
+
+موارد زیر بر پایه مستندات رسمی [Android Developers](https://developer.android.com/docs) و [Capacitor Documentation](https://capacitorjs.com/docs) برای طراحی اجرایی P1 ثبت شده‌اند تا در مرحله پیاده‌سازی بدون آزمون و خطا اعمال شوند:
+
+1. **جدایی Cloud Backup از انتقال دستگاه‌به‌دستگاه (D2D) از Android 12 (API 31) به بعد:**
+   - در Android 11 (API 30) و پایین‌تر، تنظیم `android:allowBackup="false"` در `AndroidManifest.xml` هر دو مسیر پشتیبان ابری و انتقال D2D را متوقف می‌کند.
+   - در Android 12 به بعد، بسته به سازنده و targetSdk، `allowBackup="false"` ممکن است انتقال دستگاه‌به‌دستگاه را متوقف نکند؛ نباید آن را تضمین منع D2D دانست. رفتار باید روی دستگاه‌های هدف آزموده شود. [مرجع رسمی](https://developer.android.com/identity/data/autobackup)
+   - بنابراین پروژه اندروید P1 **الزاماً باید هر سه پیکربندی را هم‌زمان** داشته باشد: `android:allowBackup="false"`، فایل `android:fullBackupContent="@xml/backup_rules"` برای API ≤ 30 (با حذف صریح کل دامنه‌های حساس)، و فایل `android:dataExtractionRules="@xml/data_extraction_rules"` برای API ≥ 31 با حذف صریح پایگاه داده، فایل‌های محلی و `sharedpref` در هر دو بخش `<cloud-backup>` و `<device-transfer>`.
+2. **خطر حذف ناگهانی حافظه WebView (`localStorage` / `IndexedDB`):**
+   - طبق مستندات Capacitor، سیستم‌عامل می‌تواند حافظه WebView (`localStorage` و `IndexedDB`) را هنگام کمبود فضا، نگهداری پس‌زمینه یا به‌روزرسانی سیستم‌عامل پاک کند و هیچ‌یک رمزنگاری بومی ندارند.
+   - بنابراین ذخیره پرونده‌ها، دفترها، snapshotها و پیش‌نویس‌های مالی در `localStorage`/`IndexedDB` ممنوع است و صرفاً ذخیره‌ساز بومی رمزنگاری‌شده خارج از فضای مصرفی WebView (انتخاب نهایی در `TECH-01`) مجاز است. `@capacitor/preferences` (معادل `SharedPreferences`) نیز رمزنگاری‌شده نیست و فقط برای ترجیحات غیرحساس رابط (مثل اندازه متن یا حالت نمایش) مجاز است.
+3. **وابستگی `targetSdk` و `minSdk` به نسخه اصلی Capacitor:**
+   - در Capacitor، مقدار `targetSdkVersion` (در `android/variables.gradle`) مستقیماً با نسخه اصلی Capacitor هم‌تراز است و تغییر دستی آن خارج از محدوده پشتیبانی نسخه Capacitor می‌تواند به شکست پل بومی یا WebView منجر شود. حداقل `minSdkVersion` نیز تابع پایه Capacitor (معمولاً API 24 به بالا) و نیازمندی افزونه‌های رمزنگاری/Keystore انتخاب‌شده در `TECH-01` خواهد بود.
+4. **مرگ فرآیند در پس‌زمینه (Process Death) و سقوط رندر WebView:**
+   - سیستم‌عامل اندروید (Low Memory Killer) می‌تواند فرآیند برنامه را در پس‌زمینه هر لحظه خاتمه دهد و هنگام بازگشت، `Activity` را از نو بسازد (همراه با پاک‌شدن کامل حافظه RAM از جمله نمونه `P0WorkspaceService`). علاوه بر آن، فرآیند ایزوله WebView ممکن است مستقلاً خاتمه یابد (`WebViewClient.onRenderProcessGone()`).
+   - ذخیره پایدار باید در نقاط ثبت عملیات و با checkpoint کوتاه پیش‌نویس انجام شود؛ موفقیت ثبت پایدار فقط پس از تأیید ذخیره‌ساز اعلام شود. رویداد pause صرفاً فرصت تکمیلی است و برای کار سنگین یا تضمین پایان نوشتن قابل اتکا نیست. هنگام مرگ فرآیند فقط آخرین checkpoint تأییدشده تضمین بازیابی دارد؛ وضعیت ذخیره‌نشده باید مشخص باشد. شناسه پرونده و مسیر صفحه بدون داده مالی حساس نگهداری شوند. [چرخه حیات رسمی Android](https://developer.android.com/guide/components/activities/activity-lifecycle)
+5. **حفاظت صفحه حساس با `FLAG_SECURE`:**
+   - برای جلوگیری از ثبت پیش‌نمایش در صفحه Recent Apps، اسکرین‌شات و ضبط صفحه، پرچم `WindowManager.LayoutParams.FLAG_SECURE` باید در `Activity.onCreate()` (پیش از رندر شدن و نه دیرهنگام در `onPause()`) تنظیم شود، زیرا سیستم‌عامل اغلب تصویر Recent Apps را پیش از اتمام `onPause()` ثبت می‌کند.
+   - محدودیت فنی صریح: `FLAG_SECURE` در برابر عکاسی با دوربین دوم یا برخی دستگاه‌های روت‌شده/تغییریافته مانع نیست و اثر آن بر دسترس‌پذیری و اشتراک‌گذاری انتخابی گزارش باید روی دستگاه واقعی آزمون شود.
+
+پیوندها: [معماری](ARCHITECTURE.md)، [امنیت](../07-quality/SECURITY_PRIVACY.md)، [انتشار](../07-quality/RELEASE_CHECKLIST.md).
+
