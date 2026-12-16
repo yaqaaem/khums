@@ -1,19 +1,41 @@
 {
   "name": "khumsyar-p0-core",
-  "version": "0.1.0-p0",
+  "version": "0.2.0-p1a-synthetic",
   "private": true,
-  "description": "Standalone synthetic TypeScript P0 proof-of-core for KhumsYar (no UI, no real fatwas, no network, no real user data).",
+  "description": "KhumsYar P1-A synthetic Persian UI, in-memory multi-case coordinator, pure ES2022 core, and Android Capacitor shell (no persistent storage, no real fatwas).",
   "type": "module",
   "scripts": {
-    "typecheck": "tsc --noEmit",
-    "lint": "tsc --noEmit",
-    "build": "tsc",
+    "dev": "vite --port 3000 --host 0.0.0.0",
+    "preview": "vite preview --port 3000 --host 0.0.0.0",
+    "typecheck": "tsc --noEmit && tsc -p tsconfig.app.json --noEmit",
+    "lint": "tsc --noEmit && tsc -p tsconfig.app.json --noEmit",
+    "build:core": "tsc",
+    "build:web": "vite build",
+    "build": "tsc && vite build",
+    "cap:sync:android": "vite build && cap sync android",
     "test": "vitest run",
-    "verify:p0": "node scripts/verify-p0.mjs"
+    "verify:p0": "node scripts/verify-p0.mjs",
+    "verify:p1a": "node scripts/verify-p0.mjs && tsc -p tsconfig.app.json --noEmit && vite build"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",
     "typescript": "^7.0.2",
     "vitest": "^5.1.2"
+  },
+  "dependencies": {
+    "@capacitor/android": "^8.7.1",
+    "@capacitor/cli": "^8.7.1",
+    "@capacitor/core": "^8.7.1",
+    "@tailwindcss/vite": "^4.3.5",
+    "@testing-library/react": "^16.3.3",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "jsdom": "^31.3.0",
+    "lucide-react": "^1.93.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "tailwindcss": "^4.3.5",
+    "vite": "^8.4.4"
   }
 }

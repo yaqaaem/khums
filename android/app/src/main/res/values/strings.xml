@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">خمس‌یار (آزمایشی مصنوعی)</string>
+    <string name="title_activity_main">خمس‌یار (آزمایشی مصنوعی)</string>
+    <string name="package_name">org.afaqtahavol.khumsyar.p1a.synthetic</string>
+    <string name="custom_url_scheme">org.afaqtahavol.khumsyar.p1a.synthetic</string>
+</resources>

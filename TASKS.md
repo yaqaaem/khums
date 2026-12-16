@@ -171,5 +171,13 @@ OWNER-ANS-004 در [دفتر پاسخ‌ها](docs/content/khamenei/OWNER_CLARIF
 - اسناد مرجع موجود به‌روزرسانی شدند (`USER_FLOWS.md`، `UI_UX_DESIGN.md`، `ARCHITECTURE.md`، `ANDROID_BUILD.md`، `DATA_SCHEMA.md`، `SECURITY_PRIVACY.md`، `TESTING_STRATEGY.md`) و سند قرارداد فنی [UI_WORKSPACE_CONTRACT.md](docs/05-technical/UI_WORKSPACE_CONTRACT.md) برای نگاشت دقیق رابط به `P0WorkspaceService` و تفکیک خلأهای واقعی API در P1 افزوده شد.
 - پیاده‌سازی بعدی به ۳ بسته منسجم (`P1-A`، `P1-B`، `P1-C`) تقسیم شد. تصمیم‌های `TECH-01`، `SEC-01`، `DOC-03`، `G2`، `G3`، `G4a`، `G4b` و اجازه صریح مالک برای شروع کدنویسی P1 همچنان بازند و تحویل برای بازبینی مستقل Codex آماده است.
 
+## اجرای بسته کامل P1-A (رابط فارسی مصنوعی، چندپرونده درون‌حافظه‌ای و پوسته اندروید) — ۲۰۲۶-۱۲-۱۶ (`gemini/p1-a-complete`)
+
+- با مجوز صریح مالک ثبت‌شده در `D27` و از مبنای واقعی `origin/main` (`c2b716aca1cbe2b08644ba94a78da9dc73a42da6`)، بسته کامل `P1-A` بدون تغییر هسته `src/core/` و با حفظ کامل استقلال `tsconfig.core.json` پیاده‌سازی شد.
+- لایه‌های جدید کاملاً جدا: `src/platform/` (آداپتورهای ساعت، شناسه، تقویم نمایشی و کاتالوگ بسته‌ها/نمونه‌های `SYNTH-SAMPLE-*`)، `src/app/` (`KhumsYarAppCoordinator` چندپرونده درون‌حافظه‌ای با جدایی کامل اسلات‌ها، جدایی پیش‌نویس ناتمام از هسته و تفویض ۱۰۰٪ عملیات به `P0WorkspaceService`)، `src/ui/` (رابط فارسی/RTL دسترسی‌پذیر با نشان دائمی «نسخه آزمایشی با داده مصنوعی»، هشدار نبود ذخیره دائمی، دکمه متن درشت، گردش کامل ورودی/دفاتر/محاسبه/ارجاع/انقضا/تبادل JSON و تطبیق فنی گزارش واردشده) و پوسته `android/` (Capacitor `8.7.1`، دارایی محلی بدون `server.url`، `allowBackup="false"`، `backup_rules.xml`، `data_extraction_rules.xml`، `FLAG_SECURE`).
+- کنترل‌های اجراشده: `npm run verify:p1a` (شامل تمام ۶ گام `verify:p0` و ۶۶ آزمون در سه منطقه زمانی `UTC`، `Asia/Tehran` و `America/Los_Angeles`، کنترل `tsconfig.app.json` و `vite build`)، `npm run cap:sync:android` و پیش‌نمایش محلی پورت `3000`.
+- موارد خارج از دامنه یا اجرانشده (ثبت صریح در [گزارش خروج P1-A](docs/planning/P1_A_EXIT_REPORT_FA.md)): ساخت Gradle/APK و آزمون روی دستگاه واقعی اندروید (نبود JDK/Android SDK/دستگاه در محیط جاری)، آزمون مرورگر واقعی Chromium/Playwright (آزمون‌های رابط با Vitest + jsdom + Testing Library اجرا شده‌اند)، ذخیره‌سازی دائمی رمزنگاری‌شده (`P1-B`/`TECH-01`)، و دروازه‌های `DOC-03`، `FIQH-01`، `SEC-01`، `G2` تا `G4b`. ادغام به بازبینی مستقل Codex سپرده می‌شود.
+
+
 
 
