@@ -8,7 +8,8 @@
     "typecheck": "tsc --noEmit",
     "lint": "tsc --noEmit",
     "build": "tsc",
-    "test": "vitest run"
+    "test": "vitest run",
+    "verify:p0": "node scripts/verify-p0.mjs"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",

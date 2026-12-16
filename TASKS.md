@@ -159,3 +159,10 @@ OWNER-ANS-004 در [دفتر پاسخ‌ها](docs/content/khamenei/OWNER_CLARIF
 
 هماهنگ‌کننده درون‌حافظه‌ای و بازبینی مستقل تکمیل شد؛ حفاظت createCase از گزارش واردشده اصلاح و آزمون رگرسیون افزوده شد: ۵۳ آزمون موفق. [شواهد بررسی](docs/planning/P0_WORKSPACE_SERVICE_REVIEW_FA.md). گام بعد تثبیت پذیرش و کنترل خودکار P0 است؛ دامنه رابط و قواعد واقعی باز نشده است.
 
+## تثبیت پذیرش و کنترل خودکار P0 — ۲۰۲۶-۱۲-۱۶ (`gemini/p0-acceptance-ci`)
+
+- [ماتریس پذیرش P0](docs/planning/P0_ACCEPTANCE_MATRIX_FA.md) برای تطبیق `A01` تا `A12` و `P0-01` تا `P0-10` با کد و آزمون‌های واقعی و ثبت صریح موارد بررسی‌نشده، همراه با [گزارش خروج فنی P0](docs/planning/P0_EXIT_REPORT_FA.md) تدوین شد.
+- فرمان واحد چندسکویی `npm run verify:p0` (`scripts/verify-p0.mjs`) برای اجرای ترتیبی و fail-fast بررسی نوع، بررسی استقلال هسته (`tsconfig.core.json`)، ساخت و آزمون در سه منطقه زمانی (`UTC`، `Asia/Tehran`، `America/Los_Angeles`) بدون وابستگی جدید اضافه شد؛ یک آزمون تکمیلی منع ساعت سیستم و تصادفی‌سازی در `src/core` به `tests/p0-isolation.test.ts` افزوده شد (مجموع ۵۴ آزمون با حفظ هر ۵۳ آزمون قبلی).
+- گردش کار کم‌دسترسی GitHub Actions (`.github/workflows/p0-ci.yml`) با `permissions: contents: read` و actionهای ثابت‌شده به commit SHA رسمی تعریف شد. **تفکیک وضعیت اجرا:** اجرای محلی روی Linux (نصب پاک از lockfile و `npm run verify:p0`) انجام و تأیید شده است؛ اجرای واقعی روی runnerهای GitHub Actions و Windows تا پس از ارسال PR و اجرا روی GitHub احراز نشده است. دروازه‌های `DOC-03`، `G2`، `G3`، `G4a`، `G4b`، `TECH-01` و `SEC-01` همچنان بازند.
+
+
