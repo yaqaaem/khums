@@ -14,3 +14,4 @@ export * from './ledger.js';
 export * from './synthetic-engine.js';
 export * from './report-fa.js';
 export * from './interchange.js';
+export * from './workspace-service.js';
