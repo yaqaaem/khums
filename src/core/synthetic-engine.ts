@@ -12,7 +12,7 @@ import { immutableCopy } from './immutable.js';
  * - Changing data or pack version never overwrites prior snapshots.
  */
 
-import { ExactRational } from './exact-rational.js';
+import { ExactRational, isExactRational } from './exact-rational.js';
 import { type FactValue, resolveFactValue } from './facts.js';
 import { DeductionLedger } from './ledger.js';
 import {
@@ -24,6 +24,7 @@ import {
   type CurrencyUnit,
   type ExchangeRateRecord,
   type MoneyAmount,
+  isValidMoneyAmount,
   parseMoneyInput,
 } from './money.js';
 
@@ -187,50 +188,89 @@ export interface CalculationSnapshot {
   readonly openAssumptionsFa: readonly string[];
 }
 
-export const P0_ENGINE_VERSION = '0.1.0-p0-synthetic';
+export const P0_ENGINE_VERSION = '0.1.1-p0-synthetic';
 
 /**
- * Parses an ISO YYYY-MM-DD date string strictly into UTC day number
- * without local timezone drift or fabricated timestamps.
+ * Pure ES2022 integer Gregorian calendar math (Howard Hinnant civil-to-days).
+ * Parses an ISO YYYY-MM-DD date string strictly into a civil day number
+ * relative to 1970-01-01 without JS Date / local timezone / 0000..0099 quirks.
  */
+function isGregorianLeapYear(year: number): boolean {
+  return (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
+}
+
+function daysInGregorianMonth(year: number, month: number): number {
+  switch (month) {
+    case 1:
+    case 3:
+    case 5:
+    case 7:
+    case 8:
+    case 10:
+    case 12:
+      return 31;
+    case 4:
+    case 6:
+    case 9:
+    case 11:
+      return 30;
+    case 2:
+      return isGregorianLeapYear(year) ? 29 : 28;
+    default:
+      return 0;
+  }
+}
+
 export function parseIsoDateToDayNumber(isoDate: string): number | null {
+  if (typeof isoDate !== 'string') return null;
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(isoDate.trim());
   if (!match) return null;
   const year = Number(match[1]);
   const month = Number(match[2]);
   const day = Number(match[3]);
-  const utcMs = Date.UTC(year, month - 1, day);
-  const check = new Date(utcMs);
-  if (
-    check.getUTCFullYear() !== year ||
-    check.getUTCMonth() !== month - 1 ||
-    check.getUTCDate() !== day
-  ) {
-    return null;
-  }
-  return Math.floor(utcMs / 86_400_000);
+  if (month < 1 || month > 12) return null;
+  const maxDay = daysInGregorianMonth(year, month);
+  if (day < 1 || day > maxDay) return null;
+
+  // Howard Hinnant days_from_civil: exact day offset from 1970-01-01
+  const y = year - (month <= 2 ? 1 : 0);
+  const era = Math.floor(y / 400);
+  const yoe = y - era * 400; // [0, 399]
+  const doy = Math.floor((153 * (month + (month > 2 ? -3 : 9)) + 2) / 5) + day - 1; // [0, 365]
+  const doe = yoe * 365 + Math.floor(yoe / 4) - Math.floor(yoe / 100) + doy; // [0, 146096]
+  return era * 146_097 + doe - 719_468;
 }
 
 /**
- * Pure ES2022 deterministic canonical JSON serialization + 64-bit FNV-1a hash
- * (no Node crypto/DOM dependency).
+ * Pure ES2022 deterministic canonical serialization + 64-bit FNV-1a hash
+ * (no Node crypto/DOM dependency; BigInt-safe and ExactRational type-tagged).
  */
-function canonicalStringify(value: unknown): string {
-  if (value instanceof ExactRational) {
-    return `"RATIONAL:${value.toFractionString()}"`;
+function canonicalStringify(value: unknown, ancestors = new Set<object>()): string {
+  if (value instanceof ExactRational) return JSON.stringify(['rational', value.toFractionString()]);
+  if (value === undefined) return '["undefined"]';
+  if (value === null) return '["null"]';
+  if (typeof value === 'bigint') return JSON.stringify(['bigint', value.toString()]);
+  if (typeof value === 'string') return JSON.stringify(['string', value]);
+  if (typeof value === 'boolean') return JSON.stringify(['boolean', value]);
+  if (typeof value === 'number') {
+    if (!Number.isFinite(value)) throw new TypeError('Fingerprint requires finite numbers.');
+    return JSON.stringify(['number', Object.is(value, -0) ? '-0' : value]);
   }
-  if (value === null || typeof value !== 'object') {
-    return JSON.stringify(value);
+  if (typeof value !== 'object') throw new TypeError('Unsupported fingerprint value.');
+  if (ancestors.has(value)) throw new TypeError('Cyclic fingerprint input.');
+  ancestors.add(value);
+  try {
+    if (Array.isArray(value)) {
+      return '["array",[' + Array.from(value, item => canonicalStringify(item, ancestors)).join(',') + ']]';
+    }
+    const record = value as Record<string, unknown>;
+    const entries = Object.keys(record).sort().map(key =>
+      '[' + JSON.stringify(key) + ',' + canonicalStringify(record[key], ancestors) + ']'
+    );
+    return '["object",[' + entries.join(',') + ']]';
+  } finally {
+    ancestors.delete(value);
   }
-  if (Array.isArray(value)) {
-    return `[${value.map((item) => canonicalStringify(item)).join(',')}]`;
-  }
-  const record = value as Record<string, unknown>;
-  const keys = Object.keys(record).sort();
-  const entries = keys
-    .filter((k) => record[k] !== undefined)
-    .map((k) => `${JSON.stringify(k)}:${canonicalStringify(record[k])}`);
-  return `{${entries.join(',')}}`;
 }
 
 export function computeDeterministicFingerprint(payload: unknown): string {
@@ -279,7 +319,7 @@ function evaluateSimpleShareLine(
   let resolvedMoney: MoneyAmount | undefined;
   let rawInputPreserved: string | undefined;
 
-  if (input.amountFact) {
+  if (input.amountFact !== undefined) {
     const factRes = resolveFactValue(input.amountFact, {
       allowEstimated: packCheck.rule.allowsEstimatedFacts,
     });
@@ -287,6 +327,13 @@ function evaluateSimpleShareLine(
       missingFacts.push('amount');
       reasonCodes.push(factRes.code);
       trace.push({ step: 'amount_fact', detailFa: factRes.reasonFa });
+    } else if (!isValidMoneyAmount(factRes.value)) {
+      missingFacts.push('valid_money_amount');
+      reasonCodes.push('INVALID_AMOUNT_FACT');
+      trace.push({
+        step: 'amount_fact',
+        detailFa: 'مقدار مبلغ در amountFact فاقد ساختار معتبر MoneyAmount (ExactRational و واحد مجاز) است.',
+      });
     } else {
       resolvedMoney = factRes.value;
       rawInputPreserved = factRes.value.rawInput;
@@ -312,17 +359,41 @@ function evaluateSimpleShareLine(
     }
   }
 
-  // Resolve eligibility fact (never coerce unknown -> false!)
+  // Validate syntheticShareRatio strictly in [0, 1] and ExactRational
+  if (
+    !isExactRational(input.syntheticShareRatio) ||
+    input.syntheticShareRatio.isNegative() ||
+    input.syntheticShareRatio.compareTo(ExactRational.ONE) === 1
+  ) {
+    missingFacts.push('valid_synthetic_share_ratio');
+    reasonCodes.push('INVALID_SHARE_RATIO');
+    trace.push({
+      step: 'share_ratio_validation',
+      detailFa: 'نسبت سهم مصنوعی باید کسر دقیق معتبر در بازه [0, 1] باشد.',
+    });
+  }
+
+  // Resolve eligibility fact (never coerce unknown or non-boolean -> false/true!)
   const eligibilityRes = resolveFactValue(input.subjectEligibleFact, {
     allowEstimated: packCheck.rule.allowsEstimatedFacts,
   });
+  let eligibilityKnownBool: boolean | undefined;
   if (!eligibilityRes.resolved) {
     missingFacts.push('subject_eligibility');
     reasonCodes.push(eligibilityRes.code);
     trace.push({ step: 'subject_eligibility', detailFa: eligibilityRes.reasonFa });
+  } else if (typeof eligibilityRes.value !== 'boolean') {
+    missingFacts.push('subject_eligibility');
+    reasonCodes.push('INVALID_ELIGIBILITY_FACT');
+    trace.push({
+      step: 'subject_eligibility',
+      detailFa: 'مقدار شمول باید دقیقاً boolean (true/false) باشد؛ تبدیل خودکار انواع دیگر ممنوع است.',
+    });
+  } else {
+    eligibilityKnownBool = eligibilityRes.value;
   }
 
-  if (missingFacts.length > 0 || !resolvedMoney || !eligibilityRes.resolved) {
+  if (missingFacts.length > 0 || !resolvedMoney || eligibilityKnownBool === undefined) {
     return {
       lineId: input.lineId,
       labelFa: input.labelFa,
@@ -366,7 +437,7 @@ function evaluateSimpleShareLine(
     };
   }
 
-  if (!eligibilityRes.value) {
+  if (!eligibilityKnownBool) {
     trace.push({
       step: 'eligibility_result',
       detailFa: 'طبق فرض معلوم ورودی مصنوعی، این قلم در شمول نسبت آزمایشی قرار ندارد.',
@@ -455,14 +526,45 @@ function evaluateExternalSettlementLine(
   const missingFacts: string[] = [];
   const reasonCodes: string[] = ['EXTERNAL_SETTLEMENT_ONLY'];
 
+  const isKnownScenario =
+    input.scenarioKind === 'unknown_duration_synthetic_tenth' ||
+    input.scenarioKind === 'twelve_equal_installments_synthetic_1_120';
+
+  if (!isKnownScenario) {
+    missingFacts.push('valid_settlement_scenario_kind');
+    reasonCodes.push('INVALID_SCENARIO_KIND');
+    trace.push({
+      step: 'scenario_validation',
+      detailFa: `نوع سناریوی مصالحه «${String(input.scenarioKind)}» معتبر نیست؛ هیچ نسبت پیش‌فرضی جایگزین نمی‌شود.`,
+    });
+  }
+
   const baseRes = resolveFactValue(input.baseAmountFact, { allowEstimated: false });
+  let validBaseMoney: MoneyAmount | undefined;
   if (!baseRes.resolved) {
     missingFacts.push('base_amount');
     reasonCodes.push(baseRes.code);
     trace.push({ step: 'base_amount', detailFa: baseRes.reasonFa });
+  } else if (!isValidMoneyAmount(baseRes.value)) {
+    missingFacts.push('valid_base_amount');
+    reasonCodes.push('INVALID_AMOUNT_FACT');
+    trace.push({
+      step: 'base_amount',
+      detailFa: 'مبلغ مبنا در baseAmountFact ساختار معتبر MoneyAmount ندارد.',
+    });
+  } else if (baseRes.value.amount.isNegative()) {
+    missingFacts.push('valid_non_negative_base_amount');
+    reasonCodes.push('NEGATIVE_BASE_NOT_ALLOWED');
+    trace.push({
+      step: 'base_amount',
+      detailFa: 'مبلغ مبنای برآورد مصالحه منفی است؛ برش خودکار به صفر مجاز نیست.',
+    });
+  } else {
+    validBaseMoney = baseRes.value;
   }
 
   const factorRes = resolveFactValue(input.adjustmentFactorFact, { allowEstimated: false });
+  let validFactor: ExactRational | undefined;
   if (!factorRes.resolved) {
     missingFacts.push('inflation_adjustment_factor');
     reasonCodes.push(factorRes.code);
@@ -471,19 +573,21 @@ function evaluateExternalSettlementLine(
       detailFa:
         'ضریب تعدیل تورم مشخص نشده است؛ انتخاب حدسی شاخص یا نرخ ارز به‌جای تورم ممنوع است.',
     });
-  } else if (!factorRes.value.isPositive()) {
+  } else if (!isExactRational(factorRes.value) || !factorRes.value.isPositive()) {
     missingFacts.push('valid_positive_adjustment_factor');
     reasonCodes.push('INVALID_ADJUSTMENT_FACTOR');
     trace.push({
       step: 'adjustment_factor',
-      detailFa: 'ضریب تعدیل باید مثبت باشد.',
+      detailFa: 'ضریب تعدیل باید کسر دقیق مثبت (ExactRational > 0) باشد.',
     });
+  } else {
+    validFactor = factorRes.value;
   }
 
   // Enforce OWNER_CLARIFICATIONS_FA strict limits on 1/120: NEVER a general loan rate!
   if (input.scenarioKind === 'twelve_equal_installments_synthetic_1_120') {
     const plan = input.installmentPlan;
-    if (!plan) {
+    if (typeof plan !== 'object' || plan === null) {
       missingFacts.push('installment_plan');
       reasonCodes.push('MISSING_INSTALLMENT_PLAN');
       trace.push({
@@ -492,14 +596,16 @@ function evaluateExternalSettlementLine(
           'برنامه اقساط نامعلوم است؛ نسبت ۱/۱۲۰ بدون احراز ۱۲ قسط مساوی با یک قسط مشکوک اجرا نمی‌شود.',
       });
     } else if (
+      !Number.isInteger(plan.totalInstallments) ||
       plan.totalInstallments !== 12 ||
-      !plan.areInstallmentsEqual ||
+      plan.areInstallmentsEqual !== true ||
+      !Number.isInteger(plan.doubtfulInstallmentCount) ||
       plan.doubtfulInstallmentCount !== 1
     ) {
       reasonCodes.push('ONE_OVER_120_NOT_APPLICABLE_NON_STANDARD_PLAN');
       trace.push({
         step: 'installment_plan_guard',
-        detailFa: `برنامه اقساط (${plan.totalInstallments} قسط، مساوی=${plan.areInstallmentsEqual ? 'بله' : 'خیر'}، تعداد قسط مشکوک=${plan.doubtfulInstallmentCount}) خارج از الگوی معمول ۱۲ قسط مساوی با یک قسط مشکوک است؛ ۱/۱۲۰ نرخ عمومی وام نیست و اعمال نشد.`,
+        detailFa: `برنامه اقساط (${String(plan.totalInstallments)} قسط، مساوی=${plan.areInstallmentsEqual === true ? 'بله' : 'خیر/نامعتبر'}، تعداد قسط مشکوک=${String(plan.doubtfulInstallmentCount)}) خارج از الگوی معمول ۱۲ قسط مساوی با یک قسط مشکوک است؛ ۱/۱۲۰ نرخ عمومی وام نیست و اعمال نشد.`,
       });
       return {
         lineId: input.lineId,
@@ -510,7 +616,7 @@ function evaluateExternalSettlementLine(
         packVersion: packCheck.pack.packVersion,
         ruleId: packCheck.rule.ruleId,
         syntheticSourceRef: packCheck.rule.syntheticSourceRef,
-        baseAmount: baseRes.resolved ? baseRes.value : undefined,
+        baseAmount: validBaseMoney,
         externalReferral: externalNotice,
         missingFacts,
         reasonCodes,
@@ -521,7 +627,7 @@ function evaluateExternalSettlementLine(
     }
   }
 
-  if (missingFacts.length > 0 || !baseRes.resolved || !factorRes.resolved || !factorRes.value.isPositive()) {
+  if (missingFacts.length > 0 || !isKnownScenario || !validBaseMoney || !validFactor) {
     return {
       lineId: input.lineId,
       labelFa: input.labelFa,
@@ -531,7 +637,7 @@ function evaluateExternalSettlementLine(
       packVersion: packCheck.pack.packVersion,
       ruleId: packCheck.rule.ruleId,
       syntheticSourceRef: packCheck.rule.syntheticSourceRef,
-      baseAmount: baseRes.resolved ? baseRes.value : undefined,
+      baseAmount: validBaseMoney,
       externalReferral: externalNotice,
       missingFacts,
       reasonCodes,
@@ -541,7 +647,7 @@ function evaluateExternalSettlementLine(
     };
   }
 
-  const adjustedBase = baseRes.value.amount.mul(factorRes.value);
+  const adjustedBase = validBaseMoney.amount.mul(validFactor);
   const ratio =
     input.scenarioKind === 'twelve_equal_installments_synthetic_1_120'
       ? ExactRational.fromFraction(1n, 120n)
@@ -551,7 +657,7 @@ function evaluateExternalSettlementLine(
 
   trace.push({
     step: 'synthetic_estimate_computed',
-    detailFa: `مبنای تعدیل‌شده (${baseRes.value.amount.toExactDisplayString()} × ${factorRes.value.toExactDisplayString()} = ${adjustedBase.toExactDisplayString()}) × نسبت برآورد ${ratio.toFractionString()} = ${estimateAmount.toExactDisplayString()} ${baseRes.value.unit}. این عدد برآورد برای ارائه بیرونی به وکیل است، نه مصالحه انجام‌شده.`,
+    detailFa: `مبنای تعدیل‌شده (${validBaseMoney.amount.toExactDisplayString()} × ${validFactor.toExactDisplayString()} = ${adjustedBase.toExactDisplayString()}) × نسبت برآورد ${ratio.toFractionString()} = ${estimateAmount.toExactDisplayString()} ${validBaseMoney.unit}. این عدد برآورد برای ارائه بیرونی به وکیل است، نه مصالحه انجام‌شده.`,
   });
 
   // CRITICAL (P0-08 / A08): Even with 100% complete data, status stays requires_human_authority!
@@ -564,11 +670,11 @@ function evaluateExternalSettlementLine(
     packVersion: packCheck.pack.packVersion,
     ruleId: packCheck.rule.ruleId,
     syntheticSourceRef: packCheck.rule.syntheticSourceRef,
-    rawInputPreserved: baseRes.value.rawInput,
-    baseAmount: baseRes.value,
+    rawInputPreserved: validBaseMoney.rawInput,
+    baseAmount: validBaseMoney,
     externalReferralEstimate: {
       amount: estimateAmount,
-      unit: baseRes.value.unit,
+      unit: validBaseMoney.unit,
     },
     externalReferral: externalNotice,
     missingFacts: [],
@@ -607,6 +713,7 @@ function evaluateInstallmentWindowLine(
     };
   }
 
+  const startDay = parseIsoDateToDayNumber(context.periodPolicy.periodStartDate);
   const endDay = parseIsoDateToDayNumber(context.periodPolicy.periodEndDate);
   if (endDay === null) {
     return {
@@ -623,10 +730,77 @@ function evaluateInstallmentWindowLine(
       trace: [
         {
           step: 'date_validation',
-          detailFa: `تاریخ سرسال «${context.periodPolicy.periodEndDate}» قالب معتبر YYYY-MM-DD ندارد.`,
+          detailFa: `تاریخ سرسال «${String(context.periodPolicy.periodEndDate)}» قالب معتبر YYYY-MM-DD ندارد.`,
         },
       ],
       nextActionFa: 'اصلاح تاریخ سرسال دوره لازم است.',
+    };
+  }
+
+  if (startDay === null || startDay > endDay) {
+    return {
+      lineId: input.lineId,
+      labelFa: input.labelFa,
+      resolutionStatus: 'incomplete_user_data',
+      rulingKind: 'synthetic_test_rule',
+      packId: packCheck.pack.packId,
+      packVersion: packCheck.pack.packVersion,
+      ruleId: packCheck.rule.ruleId,
+      syntheticSourceRef: packCheck.rule.syntheticSourceRef,
+      missingFacts: ['valid_period_range'],
+      reasonCodes: ['INVALID_PERIOD_RANGE'],
+      trace: [
+        {
+          step: 'date_validation',
+          detailFa: `بازه دوره (${String(context.periodPolicy.periodStartDate)} تا ${context.periodPolicy.periodEndDate}) نامعتبر یا معکوس است.`,
+        },
+      ],
+      nextActionFa: 'اصلاح تاریخ شروع و پایان دوره پیش از ادامه محاسبه لازم است.',
+    };
+  }
+
+  if (!isValidMoneyAmount(input.yearEndBalance) || input.yearEndBalance.amount.isNegative()) {
+    return {
+      lineId: input.lineId,
+      labelFa: input.labelFa,
+      resolutionStatus: 'incomplete_user_data',
+      rulingKind: 'synthetic_test_rule',
+      packId: packCheck.pack.packId,
+      packVersion: packCheck.pack.packVersion,
+      ruleId: packCheck.rule.ruleId,
+      syntheticSourceRef: packCheck.rule.syntheticSourceRef,
+      missingFacts: ['valid_year_end_balance'],
+      reasonCodes: ['INVALID_YEAR_END_BALANCE'],
+      trace: [
+        {
+          step: 'balance_validation',
+          detailFa: 'موجودی پایان سال باید MoneyAmount معتبر و غیرمنفی باشد.',
+        },
+      ],
+      nextActionFa: 'اصلاح موجودی پایان سال لازم است.',
+    };
+  }
+
+  if (!Array.isArray(input.installments)) {
+    return {
+      lineId: input.lineId,
+      labelFa: input.labelFa,
+      resolutionStatus: 'incomplete_user_data',
+      rulingKind: 'synthetic_test_rule',
+      packId: packCheck.pack.packId,
+      packVersion: packCheck.pack.packVersion,
+      ruleId: packCheck.rule.ruleId,
+      syntheticSourceRef: packCheck.rule.syntheticSourceRef,
+      baseAmount: input.yearEndBalance,
+      missingFacts: ['valid_installments_list'],
+      reasonCodes: ['INVALID_INSTALLMENTS_LIST'],
+      trace: [
+        {
+          step: 'installments_validation',
+          detailFa: 'فهرست اقساط باید آرایه معتبر باشد.',
+        },
+      ],
+      nextActionFa: 'اصلاح ساختار فهرست اقساط لازم است.',
     };
   }
 
@@ -643,13 +817,30 @@ function evaluateInstallmentWindowLine(
   let hadError = false;
 
   for (const inst of input.installments) {
+    if (
+      typeof inst !== 'object' ||
+      inst === null ||
+      typeof inst.installmentId !== 'string' ||
+      inst.installmentId.trim().length === 0 ||
+      !isValidMoneyAmount(inst.amount)
+    ) {
+      missingFacts.push('valid_installment_item');
+      reasonCodes.push('INVALID_INSTALLMENT_ITEM');
+      trace.push({
+        step: 'installment_validation',
+        detailFa: 'یکی از اقساط فاقد شناسه یکتا یا مبلغ پولی معتبر است.',
+      });
+      hadError = true;
+      continue;
+    }
+
     const dueDay = parseIsoDateToDayNumber(inst.dueDate);
     if (dueDay === null) {
       missingFacts.push(`installment_due_date:${inst.installmentId}`);
       reasonCodes.push('INVALID_INSTALLMENT_DATE');
       trace.push({
         step: `installment:${inst.installmentId}`,
-        detailFa: `تاریخ سررسید قسط ${inst.installmentId} («${inst.dueDate}») نامعتبر است.`,
+        detailFa: `تاریخ سررسید قسط ${inst.installmentId} («${String(inst.dueDate)}») نامعتبر است.`,
       });
       hadError = true;
       continue;
@@ -815,13 +1006,88 @@ export function evaluateSyntheticCase(
   const deductionLedger = new DeductionLedger();
   const lineResults: CalculationLineResult[] = [];
   const packVersionsUsed: Record<string, string> = {};
+  const seenLineIds = new Set<string>();
 
-  const primaryPack = registry.getPackForMarja(request.taqlidContext.primaryMarjaId);
+  if (typeof request !== 'object' || request === null) {
+    throw new TypeError('SyntheticEvaluationRequest must be a non-null object.');
+  }
+  if (typeof request.caseId !== 'string' || request.caseId.trim().length === 0) {
+    throw new TypeError('SyntheticEvaluationRequest.caseId must be a non-empty string.');
+  }
+  if (!Array.isArray(request.lines)) {
+    throw new TypeError('SyntheticEvaluationRequest.lines must be an array.');
+  }
+  if (
+    typeof metadata !== 'object' ||
+    metadata === null ||
+    typeof metadata.snapshotId !== 'string' ||
+    metadata.snapshotId.trim().length === 0 ||
+    !Number.isInteger(metadata.version) ||
+    metadata.version < 1
+  ) {
+    throw new TypeError('Snapshot metadata must contain a non-empty snapshotId and positive integer version.');
+  }
+
+  const primaryPack = registry.getPackForMarja(request.taqlidContext?.primaryMarjaId);
   if (primaryPack) {
     packVersionsUsed[primaryPack.packId] = primaryPack.packVersion;
   }
 
   for (const line of request.lines) {
+    if (typeof line !== 'object' || line === null) {
+      lineResults.push({
+        lineId: 'INVALID-LINE',
+        labelFa: 'ردیف نامعتبر',
+        resolutionStatus: 'incomplete_user_data',
+        rulingKind: 'unassigned',
+        missingFacts: ['valid_line_object'],
+        reasonCodes: ['INVALID_LINE_OBJECT'],
+        trace: [{ step: 'line_validation', detailFa: 'ساختار ردیف ورودی نامعتبر یا تهی است.' }],
+        nextActionFa: 'اصلاح ساختار ردیف ورودی لازم است.',
+      });
+      continue;
+    }
+
+    const lineId = typeof line.lineId === 'string' ? line.lineId.trim() : '';
+    const labelFa =
+      typeof line.labelFa === 'string' && line.labelFa.trim().length > 0
+        ? line.labelFa
+        : 'ردیف بدون عنوان';
+
+    if (lineId.length === 0) {
+      lineResults.push({
+        lineId: 'MISSING-LINE-ID',
+        labelFa,
+        resolutionStatus: 'incomplete_user_data',
+        rulingKind: 'unassigned',
+        missingFacts: ['line_id'],
+        reasonCodes: ['INVALID_LINE_ID'],
+        trace: [{ step: 'line_validation', detailFa: 'شناسه ردیف (lineId) خالی یا نامعتبر است.' }],
+        nextActionFa: 'تعیین شناسه یکتای ردیف لازم است.',
+      });
+      continue;
+    }
+
+    if (seenLineIds.has(lineId)) {
+      lineResults.push({
+        lineId,
+        labelFa,
+        resolutionStatus: 'incomplete_user_data',
+        rulingKind: 'unassigned',
+        missingFacts: ['unique_line_id'],
+        reasonCodes: ['DUPLICATE_LINE_ID'],
+        trace: [
+          {
+            step: 'line_validation',
+            detailFa: `شناسه ردیف «${lineId}» در همین پرونده تکرار شده است؛ برای جلوگیری از دوباره‌شماری، ردیف تکراری محاسبه نشد.`,
+          },
+        ],
+        nextActionFa: 'حذف یا یکتاسازی شناسه تکراری پیش از ادامه محاسبه لازم است.',
+      });
+      continue;
+    }
+    seenLineIds.add(lineId);
+
     let res: CalculationLineResult;
     switch (line.kind) {
       case 'synthetic_simple_share':
@@ -840,6 +1106,23 @@ export function evaluateSyntheticCase(
         break;
       case 'synthetic_mixed_pool':
         res = evaluateMixedPoolLine(line, request.taqlidContext, registry);
+        break;
+      default:
+        res = {
+          lineId,
+          labelFa,
+          resolutionStatus: 'incomplete_user_data',
+          rulingKind: 'unassigned',
+          missingFacts: ['supported_line_kind'],
+          reasonCodes: ['UNSUPPORTED_LINE_KIND'],
+          trace: [
+            {
+              step: 'line_validation',
+              detailFa: `نوع ردیف «${String((line as { readonly kind?: unknown }).kind)}» در هسته P0 پشتیبانی نمی‌شود.`,
+            },
+          ],
+          nextActionFa: 'اصلاح نوع ردیف مطابق قرارداد ورودی P0 لازم است.',
+        };
         break;
     }
     if (res.packId && res.packVersion) {
@@ -880,8 +1163,9 @@ export function evaluateSyntheticCase(
   }
 
   const isComplete = lineResults.length > 0 && openLineCount === 0;
-  const knownSubtotalsByCurrency: CurrencySubtotal[] = Array.from(grouped.entries()).map(
-    ([unit, entry]) => ({
+  const knownSubtotalsByCurrency: CurrencySubtotal[] = Array.from(grouped.entries())
+    .sort(([unitA], [unitB]) => unitA.localeCompare(unitB))
+    .map(([unit, entry]) => ({
       unit,
       exactAmount: entry.sum,
       lineIds: entry.lineIds,
@@ -889,8 +1173,7 @@ export function evaluateSyntheticCase(
       labelFa: isComplete
         ? `جمع اقلام روشن مصنوعی (${unit}) — خروجی آزمایشی P0 (غیرفتوایی)`
         : `جمع جزئی اقلام روشن (${unit}) — کل تکلیف قطعی نیست (اقلام باز/ناقص موجود است)`,
-    })
-  );
+    }));
 
   let caseCompleteness: CaseCompletenessStatus;
   if (lineResults.length === 0 || coveredWithAmount.length === 0) {
@@ -901,15 +1184,26 @@ export function evaluateSyntheticCase(
     caseCompleteness = 'all_lines_covered_synthetic';
   }
 
+  const effectivePackState = primaryPack
+    ? {
+        packId: primaryPack.packId,
+        packVersion: primaryPack.packVersion,
+        coverageStatus: primaryPack.coverageStatus,
+        supportedPeriodModes: primaryPack.supportedPeriodModes,
+        rules: primaryPack.rules,
+      }
+    : null;
+
   const inputFingerprint = computeDeterministicFingerprint({
     engineVersion: P0_ENGINE_VERSION,
     packVersionsUsed,
+    effectivePackState,
     taqlidContext: request.taqlidContext,
     exchangeRates: request.exchangeRates ?? [],
     lines: request.lines,
   });
 
-  return {
+  return immutableCopy({
     snapshotId: metadata.snapshotId,
     caseId: request.caseId,
     version: metadata.version,
@@ -933,7 +1227,7 @@ export function evaluateSyntheticCase(
       'روش و شاخص واقعی تورم، سیاست گردکردن نهایی و تخصیص منشأ مختلط هنوز تصویب نشده‌اند.',
       'مصالحه در نرم‌افزار انجام نمی‌شود و نیازمند مراجعه بیرونی به وکیل شرعی دارای حکم رسمی است.',
     ],
-  };
+  });
 }
 
 /**
@@ -951,24 +1245,33 @@ export class SnapshotStore {
     readonly snapshot: CalculationSnapshot;
     readonly invalidatedPrevious?: CalculationSnapshot;
   } {
+    if (
+      typeof request !== 'object' ||
+      request === null ||
+      typeof request.caseId !== 'string' ||
+      request.caseId.trim().length === 0
+    ) {
+      throw new TypeError('SyntheticEvaluationRequest.caseId must be a non-empty string.');
+    }
+
     const history = this.snapshotsByCase.get(request.caseId) ?? [];
     const previousActive = history.find((s) => s.status === 'active');
     const nextVersion = history.length + 1;
     const snapshotId = `${request.caseId}-snap-v${nextVersion}`;
 
-    const fresh = immutableCopy(evaluateSyntheticCase(request, registry, {
+    const fresh = evaluateSyntheticCase(request, registry, {
       snapshotId,
       version: nextVersion,
       supersedesSnapshotId: previousActive?.snapshotId,
-    }));
+    });
 
     let invalidatedPrevious: CalculationSnapshot | undefined;
 
     if (previousActive) {
       const reasons: string[] = [];
       if (
-        JSON.stringify(previousActive.packVersionsUsed) !==
-        JSON.stringify(fresh.packVersionsUsed)
+        canonicalStringify(previousActive.packVersionsUsed) !==
+        canonicalStringify(fresh.packVersionsUsed)
       ) {
         reasons.push('تغییر نسخه بسته قواعد مؤثر');
       }
@@ -1005,7 +1308,7 @@ export class SnapshotStore {
   }
 
   public getHistory(caseId: string): readonly CalculationSnapshot[] {
-    return [...(this.snapshotsByCase.get(caseId) ?? [])];
+    return Object.freeze([...(this.snapshotsByCase.get(caseId) ?? [])]);
   }
 
   public getActiveSnapshot(caseId: string): CalculationSnapshot | undefined {

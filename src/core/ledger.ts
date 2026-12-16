@@ -6,13 +6,24 @@ import { immutableCopy } from './immutable.js';
  */
 
 import { ExactRational } from './exact-rational.js';
-import { type CurrencyUnit, type MoneyAmount } from './money.js';
+import { type CurrencyUnit, type MoneyAmount, isValidMoneyAmount } from './money.js';
 
 export type LotOriginStatus =
   | 'khumsed'
   | 'un_khumsed'
   | 'exempt_synthetic'
   | 'mixed_unknown';
+
+const VALID_LOT_ORIGINS: ReadonlySet<string> = new Set<LotOriginStatus>([
+  'khumsed',
+  'un_khumsed',
+  'exempt_synthetic',
+  'mixed_unknown',
+]);
+
+function isNonEmptyString(value: unknown): value is string {
+  return typeof value === 'string' && value.trim().length > 0;
+}
 
 export interface AssetLot {
   readonly lotId: string;
@@ -47,7 +58,9 @@ export type TransferResult =
   | {
       readonly ok: false;
       readonly code:
+        | 'INVALID_INPUT'
         | 'DUPLICATE_EVENT_ID'
+        | 'DUPLICATE_DESTINATION_LOT_ID'
         | 'SOURCE_LOT_NOT_FOUND'
         | 'ACCOUNT_MISMATCH'
         | 'SAME_ACCOUNT_TRANSFER'
@@ -76,14 +89,38 @@ export class AssetLedger {
   private readonly eventIds = new Set<string>();
 
   public addLot(lot: AssetLot): void {
+    if (typeof lot !== 'object' || lot === null || Array.isArray(lot)) {
+      throw new TypeError('AssetLot must be a non-null object.');
+    }
+    if (!isNonEmptyString(lot.lotId)) {
+      throw new TypeError('AssetLot.lotId must be a non-empty string.');
+    }
+    if (!isNonEmptyString(lot.accountId)) {
+      throw new TypeError(`AssetLot.accountId must be a non-empty string in lot ${lot.lotId}`);
+    }
+    if (!isNonEmptyString(lot.labelFa)) {
+      throw new TypeError(`AssetLot.labelFa must be a non-empty string in lot ${lot.lotId}`);
+    }
+    if (typeof lot.originStatus !== 'string' || !VALID_LOT_ORIGINS.has(lot.originStatus)) {
+      throw new RangeError(`Invalid originStatus in lot ${lot.lotId}: ${String(lot.originStatus)}`);
+    }
+    if (!isValidMoneyAmount(lot.initialAmount) || !isValidMoneyAmount(lot.remainingAmount)) {
+      throw new TypeError(`Invalid MoneyAmount in lot ${lot.lotId}`);
+    }
     if (this.lots.has(lot.lotId)) {
       throw new Error(`Duplicate lotId: ${lot.lotId}`);
     }
     if (lot.initialAmount.unit !== lot.remainingAmount.unit) {
       throw new Error(`Unit mismatch in lot ${lot.lotId}`);
     }
+    if (lot.initialAmount.amount.isNegative()) {
+      throw new Error(`Initial balance cannot be negative in lot ${lot.lotId}`);
+    }
     if (lot.remainingAmount.amount.isNegative()) {
       throw new Error(`Remaining balance cannot be negative in lot ${lot.lotId}`);
+    }
+    if (lot.remainingAmount.amount.compareTo(lot.initialAmount.amount) === 1) {
+      throw new Error(`Remaining balance cannot exceed initial balance in lot ${lot.lotId}`);
     }
     this.lots.set(lot.lotId, immutableCopy(lot));
   }
@@ -93,17 +130,19 @@ export class AssetLedger {
   }
 
   public getAllLots(): readonly AssetLot[] {
-    return Array.from(this.lots.values());
+    return Object.freeze(Array.from(this.lots.values()));
   }
 
   public getLotsByAccount(accountId: string): readonly AssetLot[] {
-    return Array.from(this.lots.values()).filter(
-      (l) => l.accountId === accountId && l.remainingAmount.amount.isPositive()
+    return Object.freeze(
+      Array.from(this.lots.values()).filter(
+        (l) => l.accountId === accountId && l.remainingAmount.amount.isPositive()
+      )
     );
   }
 
   public getTransferEvents(): readonly TransferEvent[] {
-    return [...this.events];
+    return Object.freeze([...this.events]);
   }
 
   /**
@@ -145,11 +184,37 @@ export class AssetLedger {
     readonly amount: MoneyAmount;
     readonly labelFa?: string;
   }): TransferResult {
+    if (
+      typeof params !== 'object' ||
+      params === null ||
+      !isNonEmptyString(params.eventId) ||
+      !isNonEmptyString(params.occurredAt) ||
+      !isNonEmptyString(params.sourceLotId) ||
+      !isNonEmptyString(params.fromAccountId) ||
+      !isNonEmptyString(params.toAccountId) ||
+      !isNonEmptyString(params.destinationLotId) ||
+      !isValidMoneyAmount(params.amount)
+    ) {
+      return {
+        ok: false,
+        code: 'INVALID_INPUT',
+        messageFa: 'اطلاعات انتقال بین‌حسابی ناقص یا نامعتبر است؛ انتقال انجام نشد.',
+      };
+    }
+
     if (this.eventIds.has(params.eventId)) {
       return {
         ok: false,
         code: 'DUPLICATE_EVENT_ID',
         messageFa: `شناسه رخداد انتقال «${params.eventId}» تکراری است و دوباره اعمال نمی‌شود.`,
+      };
+    }
+
+    if (this.lots.has(params.destinationLotId)) {
+      return {
+        ok: false,
+        code: 'DUPLICATE_DESTINATION_LOT_ID',
+        messageFa: `شناسه جزء دارایی مقصد «${params.destinationLotId}» از پیش موجود است؛ بازنویسی دارایی قبلی مجاز نیست.`,
       };
     }
 
@@ -207,45 +272,45 @@ export class AssetLedger {
       unit: source.remainingAmount.unit,
     };
 
-    const updatedSourceLot: AssetLot = {
+    const ownedSourceLot: AssetLot = immutableCopy({
       ...source,
       remainingAmount: nextRemaining,
-    };
+    });
 
-    const createdDestinationLot: AssetLot = {
+    const ownedDestinationLot: AssetLot = immutableCopy({
       lotId: params.destinationLotId,
       accountId: params.toAccountId,
-      labelFa: params.labelFa ?? source.labelFa,
+      labelFa: isNonEmptyString(params.labelFa) ? params.labelFa : source.labelFa,
       originStatus: source.originStatus,
       initialAmount: params.amount,
       remainingAmount: params.amount,
       parentLotId: source.lotId,
       transferEventId: params.eventId,
-    };
+    });
 
-    const event: TransferEvent = {
+    const ownedEvent: TransferEvent = immutableCopy({
       eventId: params.eventId,
       occurredAt: params.occurredAt,
       fromAccountId: params.fromAccountId,
       toAccountId: params.toAccountId,
       sourceLotId: source.lotId,
-      destinationLotId: createdDestinationLot.lotId,
+      destinationLotId: ownedDestinationLot.lotId,
       amount: params.amount,
       disposedCostBasis: params.amount,
       realizedProceedsDelta: { amount: ExactRational.ZERO, unit: params.amount.unit },
-    };
+    });
 
     // Atomic in-memory commit
-    this.lots.set(updatedSourceLot.lotId, immutableCopy(updatedSourceLot));
-    this.lots.set(createdDestinationLot.lotId, immutableCopy(createdDestinationLot));
-    this.eventIds.add(event.eventId);
-    this.events.push(immutableCopy(event));
+    this.lots.set(ownedSourceLot.lotId, ownedSourceLot);
+    this.lots.set(ownedDestinationLot.lotId, ownedDestinationLot);
+    this.eventIds.add(ownedEvent.eventId);
+    this.events.push(ownedEvent);
 
     return {
       ok: true,
-      event,
-      updatedSourceLot,
-      createdDestinationLot,
+      event: ownedEvent,
+      updatedSourceLot: ownedSourceLot,
+      createdDestinationLot: ownedDestinationLot,
     };
   }
 
@@ -311,6 +376,7 @@ export type ApplyDeductionResult =
   | {
       readonly ok: false;
       readonly code:
+        | 'INVALID_INPUT'
         | 'DUPLICATE_DEDUCTION_ID'
         | 'CURRENCY_MISMATCH'
         | 'NON_POSITIVE_DEDUCTION'
@@ -326,7 +392,7 @@ export class DeductionLedger {
   private readonly applied = new Map<string, AppliedDeduction>();
 
   public getAppliedDeductions(): readonly AppliedDeduction[] {
-    return Array.from(this.applied.values());
+    return Object.freeze(Array.from(this.applied.values()));
   }
 
   public hasDeduction(deductionId: string): boolean {
@@ -340,6 +406,22 @@ export class DeductionLedger {
     readonly deductionAmount: MoneyAmount;
     readonly reasonFa: string;
   }): ApplyDeductionResult {
+    if (
+      typeof params !== 'object' ||
+      params === null ||
+      !isNonEmptyString(params.deductionId) ||
+      !isNonEmptyString(params.targetLineId) ||
+      !isValidMoneyAmount(params.currentBalance) ||
+      !isValidMoneyAmount(params.deductionAmount) ||
+      params.currentBalance.amount.isNegative()
+    ) {
+      return {
+        ok: false,
+        code: 'INVALID_INPUT',
+        messageFa: 'اطلاعات کسر یا موجودی پایه ناقص یا نامعتبر است؛ کسر انجام نشد.',
+      };
+    }
+
     if (this.applied.has(params.deductionId)) {
       return {
         ok: false,
@@ -373,22 +455,24 @@ export class DeductionLedger {
       };
     }
 
-    const record: AppliedDeduction = {
+    const ownedRecord: AppliedDeduction = immutableCopy({
       deductionId: params.deductionId,
       targetLineId: params.targetLineId,
       amount: params.deductionAmount,
-      reasonFa: params.reasonFa,
-    };
+      reasonFa: isNonEmptyString(params.reasonFa) ? params.reasonFa : 'کسر آزمایشی',
+    });
 
-    this.applied.set(params.deductionId, immutableCopy(record));
+    const ownedRemaining: MoneyAmount = immutableCopy({
+      amount: params.currentBalance.amount.sub(params.deductionAmount.amount),
+      unit: params.currentBalance.unit,
+    });
+
+    this.applied.set(params.deductionId, ownedRecord);
 
     return {
       ok: true,
-      applied: record,
-      remainingBalance: {
-        amount: params.currentBalance.amount.sub(params.deductionAmount.amount),
-        unit: params.currentBalance.unit,
-      },
+      applied: ownedRecord,
+      remainingBalance: ownedRemaining,
     };
   }
 }
