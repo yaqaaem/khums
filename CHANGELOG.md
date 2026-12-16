@@ -176,5 +176,15 @@ OWNER-ANS-004، دامنه ۱/۵ و ۱/۱۰ را نخستین حساب گذشت�
 - تکمیل اسناد مرجع `USER_FLOWS.md`، `UI_UX_DESIGN.md`، `ARCHITECTURE.md`، `ANDROID_BUILD.md`، `DATA_SCHEMA.md`، `SECURITY_PRIVACY.md` و `TESTING_STRATEGY.md` برای پوشش گردش کامل کاربر، حالت‌های مرزی، معماری لایه‌ای React/TypeScript/Capacitor، الزامات رسمی Android (`dataExtractionRules` API 31+، `FLAG_SECURE`، Process Death، WebView eviction)، مدل تهدید و ذخیره‌سازی امن/پشتیبان اتمی، مرز داده مصنوعی در برابر واقعی و برنامه آزمون یکپارچه/دستگاه.
 - افزودن [UI_WORKSPACE_CONTRACT.md](docs/05-technical/UI_WORKSPACE_CONTRACT.md) برای نگاشت دقیق اعمال کاربر به `P0WorkspaceService` و ۱۷ کد خطای آن با تفکیک قابلیت‌های P0 از خلأهای واقعی API در P1، و افزودن راهنمای [P1_IMPLEMENTATION_PACKAGE_FA.md](docs/planning/P1_IMPLEMENTATION_PACKAGE_FA.md) با بسته‌بندی پیاده‌سازی در ۳ بسته بزرگ (`P1-A`، `P1-B`، `P1-C`). هیچ تصمیم باز (`TECH-01`، `SEC-01`، `DOC-03`، `G2`–`G4b` یا مجوز کدنویسی P1) به‌صورت خودکار تأیید نشده است.
 
+## 0.2.0-p1a-synthetic — پیاده‌سازی بسته کامل P1-A (رابط فارسی مصنوعی و پوسته اندروید) — ۲۰۲۶-۱۲-۱۶ (`gemini/p1-a-complete`)
+
+- ثبت مجوز صریح مالک برای دامنه `P1-A` در `D27` و هماهنگ‌سازی [سیاست مشترک](docs/01-project/AI_COLLABORATION.md)، از مبنای واقعی `origin/main` (`c2b716aca1cbe2b08644ba94a78da9dc73a42da6`).
+- تنظیم زیرساخت React `19.3.1`، Vite `8.4.4`، Tailwind CSS `4.3.5` و Capacitor `8.7.1` (سازگار با Node 22 LTS) با حفظ lockfile، سازگاری کامل `npm run verify:p0` و استقلال `src/core/` (`tsconfig.core.json` بدون تغییر).
+- پیاده‌سازی لایه `src/platform/` (آداپتورهای تزریق‌پذیر ساعت، شناسه، تقویم و کاتالوگ بسته‌ها و ۴ الگوی نمونه `SYNTH-SAMPLE-*`) و لایه `src/app/` (`KhumsYarAppCoordinator` چندپرونده درون‌حافظه‌ای با جدایی کامل پرونده‌ها، بافر پیش‌نویس جدا از هسته و تفویض کامل عملیات به `P0WorkspaceService`).
+- پیاده‌سازی رابط فارسی/RTL در `src/ui/` با نشان دائمی «نسخه آزمایشی با داده مصنوعی»، هشدار نبود ذخیره دائمی، حالت متن درشت، فرم‌های ورودی با حفظ وضعیت `unknown`، دفتر دارایی/انتقال اتمی/کسور/حساب مختلط، محاسبه با جمع جزئی و کارت غیرقابل‌اجرای ارجاع به صاحب اختیار، سابقه نسخه‌ها و نوار انقضا، و تبادل JSON با سیاست‌های تعارض و تطبیق فنی مستقل گزارش واردشده.
+- ایجاد و سخت‌سازی پوسته `android/` با دارایی محلی (`dist/web`، بدون `server.url`)، `allowBackup="false"`، `backup_rules.xml`، `data_extraction_rules.xml`، `usesCleartextTraffic="false"` و `FLAG_SECURE` در `MainActivity.java`.
+- افزودن ۱۲ آزمون تازه (۹ آزمون هماهنگ‌کننده/جدایی/ممیزی ایستا + ۳ آزمون کامل رابط فارسی با Vitest + jsdom + Testing Library) همراه با حفظ هر ۵۴ آزمون P0 (مجموع ۶۶ آزمون در ۳ منطقه زمانی) و تدوین [گزارش خروج P1-A](docs/planning/P1_A_EXIT_REPORT_FA.md). ساخت Gradle/APK و آزمون دستگاه واقعی به نبود JDK/Android SDK در محیط جاری و مرحله `P1-C` موکول است.
+
+
 
 

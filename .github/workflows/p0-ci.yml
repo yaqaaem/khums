@@ -37,4 +37,4 @@ jobs:
         run: npm ci --ignore-scripts --no-audit --no-fund
 
       - name: Run typecheck, core isolation check, build, and multi-timezone tests
-        run: npm run verify:p0
+        run: npm run verify:p1a
