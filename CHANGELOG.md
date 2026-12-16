@@ -170,4 +170,11 @@ OWNER-ANS-004، دامنه ۱/۵ و ۱/۱۰ را نخستین حساب گذشت�
 - افزودن گردش کار کم‌دسترسی `.github/workflows/p0-ci.yml` برای `push` و `pull_request` به `main` با `contents: read`، بدون `secrets`/`pull_request_target`/انتشار، و با قفل‌کردن `actions/checkout@v7.0.1` (`3d3c42e5aac5ba805825da76410c181273ba90b1`) و `actions/setup-node@v7.2.0` (`8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce`) روی Node 24 LTS.
 - افزودن ۱ آزمون ایستا در `tests/p0-isolation.test.ts` برای تضمین نبود `Date`/`Math.random` در `src/core` با حفظ تمام ۵۳ آزمون پیشین (مجموع ۵۴ آزمون). اجرای محلی `verify:p0` موفق بود؛ اجرای واقعی GitHub Actions پس از ارسال PR روی GitHub ارزیابی می‌شود و دروازه‌های `DOC-03`، `G2`، `G3`، `G4a`، `G4b` همچنان بازند.
 
+## بسته طراحی اجرایی P1 (نسخه آزمایشی اندروید با داده مصنوعی) — ۲۰۲۶-۱۲-۱۶ (`gemini/p1-integrated-design`)
+
+- تدوین بسته طراحی اجرایی P1 از مبنای `main` (`073113fc38003f9d6c8b030106e272420aaf2fab`) بدون افزودن کد رابط، ذخیره‌سازی واقعی، قاعده فقهی واقعی یا وابستگی تازه.
+- تکمیل اسناد مرجع `USER_FLOWS.md`، `UI_UX_DESIGN.md`، `ARCHITECTURE.md`، `ANDROID_BUILD.md`، `DATA_SCHEMA.md`، `SECURITY_PRIVACY.md` و `TESTING_STRATEGY.md` برای پوشش گردش کامل کاربر، حالت‌های مرزی، معماری لایه‌ای React/TypeScript/Capacitor، الزامات رسمی Android (`dataExtractionRules` API 31+، `FLAG_SECURE`، Process Death، WebView eviction)، مدل تهدید و ذخیره‌سازی امن/پشتیبان اتمی، مرز داده مصنوعی در برابر واقعی و برنامه آزمون یکپارچه/دستگاه.
+- افزودن [UI_WORKSPACE_CONTRACT.md](docs/05-technical/UI_WORKSPACE_CONTRACT.md) برای نگاشت دقیق اعمال کاربر به `P0WorkspaceService` و ۱۷ کد خطای آن با تفکیک قابلیت‌های P0 از خلأهای واقعی API در P1، و افزودن راهنمای [P1_IMPLEMENTATION_PACKAGE_FA.md](docs/planning/P1_IMPLEMENTATION_PACKAGE_FA.md) با بسته‌بندی پیاده‌سازی در ۳ بسته بزرگ (`P1-A`، `P1-B`، `P1-C`). هیچ تصمیم باز (`TECH-01`، `SEC-01`، `DOC-03`، `G2`–`G4b` یا مجوز کدنویسی P1) به‌صورت خودکار تأیید نشده است.
+
+
 

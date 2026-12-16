@@ -165,4 +165,11 @@ OWNER-ANS-004 در [دفتر پاسخ‌ها](docs/content/khamenei/OWNER_CLARIF
 - فرمان واحد چندسکویی `npm run verify:p0` (`scripts/verify-p0.mjs`) برای اجرای ترتیبی و fail-fast بررسی نوع، بررسی استقلال هسته (`tsconfig.core.json`)، ساخت و آزمون در سه منطقه زمانی (`UTC`، `Asia/Tehran`، `America/Los_Angeles`) بدون وابستگی جدید اضافه شد؛ یک آزمون تکمیلی منع ساعت سیستم و تصادفی‌سازی در `src/core` به `tests/p0-isolation.test.ts` افزوده شد (مجموع ۵۴ آزمون با حفظ هر ۵۳ آزمون قبلی).
 - گردش کار کم‌دسترسی GitHub Actions (`.github/workflows/p0-ci.yml`) با `permissions: contents: read` و actionهای ثابت‌شده به commit SHA رسمی تعریف شد. **تفکیک وضعیت اجرا:** اجرای محلی روی Linux (نصب پاک از lockfile و `npm run verify:p0`) انجام و تأیید شده است؛ اجرای واقعی روی runnerهای GitHub Actions و Windows تا پس از ارسال PR و اجرا روی GitHub احراز نشده است. دروازه‌های `DOC-03`، `G2`، `G3`، `G4a`، `G4b`، `TECH-01` و `SEC-01` همچنان بازند.
 
+## بسته طراحی اجرایی P1 — نسخه آزمایشی اندروید با داده مصنوعی — ۲۰۲۶-۱۲-۱۶ (`gemini/p1-integrated-design`)
+
+- از مبنای `main` (`073113fc38003f9d6c8b030106e272420aaf2fab`) بسته کامل طراحی اجرایی P1 صرفاً در سطح اسناد (بدون کد رابط، ذخیره‌سازی واقعی، قاعده فقهی واقعی یا وابستگی تازه) تدوین و با راهنمای [P1_IMPLEMENTATION_PACKAGE_FA.md](docs/planning/P1_IMPLEMENTATION_PACKAGE_FA.md) یکپارچه شد.
+- اسناد مرجع موجود به‌روزرسانی شدند (`USER_FLOWS.md`، `UI_UX_DESIGN.md`، `ARCHITECTURE.md`، `ANDROID_BUILD.md`، `DATA_SCHEMA.md`، `SECURITY_PRIVACY.md`، `TESTING_STRATEGY.md`) و سند قرارداد فنی [UI_WORKSPACE_CONTRACT.md](docs/05-technical/UI_WORKSPACE_CONTRACT.md) برای نگاشت دقیق رابط به `P0WorkspaceService` و تفکیک خلأهای واقعی API در P1 افزوده شد.
+- پیاده‌سازی بعدی به ۳ بسته منسجم (`P1-A`، `P1-B`، `P1-C`) تقسیم شد. تصمیم‌های `TECH-01`، `SEC-01`، `DOC-03`، `G2`، `G3`، `G4a`، `G4b` و اجازه صریح مالک برای شروع کدنویسی P1 همچنان بازند و تحویل برای بازبینی مستقل Codex آماده است.
+
+
 
