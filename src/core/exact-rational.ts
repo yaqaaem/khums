@@ -73,6 +73,9 @@ function pow10(exp: number): bigint {
  * leaving the caller able to retain the original raw text for auditability.
  */
 export function normalizeNumericInput(raw: string): string {
+  if (typeof raw !== 'string') {
+    return '';
+  }
   let out = raw.trim();
   let mapped = '';
 
@@ -98,11 +101,25 @@ export function normalizeNumericInput(raw: string): string {
   return out;
 }
 
+export function isExactRational(value: unknown): value is ExactRational {
+  return value instanceof ExactRational;
+}
+
+function assertExactRational(value: unknown, label: string): ExactRational {
+  if (!isExactRational(value)) {
+    throw new TypeError(`${label} must be an ExactRational instance.`);
+  }
+  return value;
+}
+
 export class ExactRational {
   public readonly numerator: bigint;
   public readonly denominator: bigint;
 
   private constructor(numerator: bigint, denominator: bigint) {
+    if (typeof numerator !== 'bigint' || typeof denominator !== 'bigint') {
+      throw new TypeError('ExactRational numerator and denominator must be bigint values.');
+    }
     if (denominator === 0n) {
       throw new RangeError('Denominator cannot be zero.');
     }
@@ -112,6 +129,7 @@ export class ExactRational {
     const divisor = gcdBigInt(signedNum, positiveDen);
     this.numerator = signedNum / divisor;
     this.denominator = positiveDen / divisor;
+    Object.freeze(this);
   }
 
   public static readonly ZERO = new ExactRational(0n, 1n);
@@ -126,13 +144,46 @@ export class ExactRational {
   }
 
   public static parse(raw: string): ParseRationalResult {
-    const normalized = normalizeNumericInput(raw);
-    if (normalized.length === 0) {
+    if (typeof raw !== 'string') {
+      return {
+        ok: false,
+        code: 'INVALID_FORMAT',
+        rawInput: String(raw),
+        messageFa: 'ورودی عددی باید رشته متنی معتبر باشد.',
+      };
+    }
+
+    if (raw.trim().length === 0) {
       return {
         ok: false,
         code: 'EMPTY_INPUT',
         rawInput: raw,
         messageFa: 'مقدار عددی وارد نشده است.',
+      };
+    }
+
+    // Validate grouping BEFORE normalization discards separators. A malformed
+    // amount such as "1,2" must not silently become twelve.
+    const groupingInput = raw.trim().replace(/[۰-۹٠-٩]/g, ch =>
+      String(ch.charCodeAt(0) - (ch >= '۰' ? '۰'.charCodeAt(0) : '٠'.charCodeAt(0)))
+    ).replace(/٫/g, '.').replace(/[−–]/g, '-');
+    const validGrouping = groupingInput.split('/').every(part => {
+      const token = part.trim();
+      if (!/[,٬_ \u00A0]/.test(token)) return true;
+      return /^[+-]?\d{1,3}([,٬_ \u00A0])\d{3}(?:\1\d{3})*(?:\.\d+)?$/.test(token);
+    });
+    if (!validGrouping) {
+      return { ok: false, code: 'INVALID_FORMAT', rawInput: raw,
+        messageFa: 'جداکننده‌های مبلغ نامعتبرند؛ مقدار ورودی به عدد دیگری تبدیل نشد.' };
+    }
+
+    const normalized = normalizeNumericInput(raw);
+    if (normalized.length === 0) {
+      return {
+        ok: false,
+        code: 'INVALID_FORMAT',
+        rawInput: raw,
+        messageFa: 'مقدار عددی فاقد رقم معتبر است.',
       };
     }
 
@@ -173,8 +224,8 @@ export class ExactRational {
       };
     }
 
-    // Support exact decimal strings like "125000000.75" or "-0.2"
-    if (!/^[+-]?(?:\d+\.?\d*|\.\d+)$/.test(normalized)) {
+    // Support exact decimal strings like "125000000.75" or "-0.2" (reject dangling dot like "12.")
+    if (!/^[+-]?(?:\d+(?:\.\d+)?|\.\d+)$/.test(normalized)) {
       return {
         ok: false,
         code: 'INVALID_FORMAT',
@@ -209,33 +260,37 @@ export class ExactRational {
   }
 
   public add(other: ExactRational): ExactRational {
+    const rhs = assertExactRational(other, 'other');
     return new ExactRational(
-      this.numerator * other.denominator + other.numerator * this.denominator,
-      this.denominator * other.denominator
+      this.numerator * rhs.denominator + rhs.numerator * this.denominator,
+      this.denominator * rhs.denominator
     );
   }
 
   public sub(other: ExactRational): ExactRational {
+    const rhs = assertExactRational(other, 'other');
     return new ExactRational(
-      this.numerator * other.denominator - other.numerator * this.denominator,
-      this.denominator * other.denominator
+      this.numerator * rhs.denominator - rhs.numerator * this.denominator,
+      this.denominator * rhs.denominator
     );
   }
 
   public mul(other: ExactRational): ExactRational {
+    const rhs = assertExactRational(other, 'other');
     return new ExactRational(
-      this.numerator * other.numerator,
-      this.denominator * other.denominator
+      this.numerator * rhs.numerator,
+      this.denominator * rhs.denominator
     );
   }
 
   public div(other: ExactRational): ExactRational {
-    if (other.numerator === 0n) {
+    const rhs = assertExactRational(other, 'other');
+    if (rhs.numerator === 0n) {
       throw new RangeError('Division by zero in ExactRational.');
     }
     return new ExactRational(
-      this.numerator * other.denominator,
-      this.denominator * other.numerator
+      this.numerator * rhs.denominator,
+      this.denominator * rhs.numerator
     );
   }
 
@@ -260,12 +315,14 @@ export class ExactRational {
   }
 
   public equals(other: ExactRational): boolean {
-    return this.numerator === other.numerator && this.denominator === other.denominator;
+    const rhs = assertExactRational(other, 'other');
+    return this.numerator === rhs.numerator && this.denominator === rhs.denominator;
   }
 
   public compareTo(other: ExactRational): -1 | 0 | 1 {
-    const left = this.numerator * other.denominator;
-    const right = other.numerator * this.denominator;
+    const rhs = assertExactRational(other, 'other');
+    const left = this.numerator * rhs.denominator;
+    const right = rhs.numerator * this.denominator;
     if (left < right) return -1;
     if (left > right) return 1;
     return 0;

@@ -13,17 +13,22 @@ import {
   type ResolutionStatus,
 } from './synthetic-engine.js';
 
-const RESOLUTION_LABELS_FA: Readonly<Record<ResolutionStatus, string>> = {
+const RESOLUTION_LABELS_FA: Readonly<Record<ResolutionStatus, string>> = Object.freeze({
   covered: 'دارای پوشش مصنوعی (صرفاً آزمایش فنی P0)',
   conditional: 'مشروط',
   incomplete_user_data: 'داده ناقص / نامعلوم (بدون تبدیل به صفر)',
   out_of_pack_coverage: 'خارج از پوشش بسته مرجع منتخب',
   requires_human_authority: 'نیازمند مراجعه بیرونی به صاحب اختیار (وکیل شرعی دارای حکم رسمی)',
   rule_conflict_or_suspended: 'تعارض یا تعلیق قاعده',
-};
+});
+
+function formatCurrencyLabelFa(unit: keyof typeof CURRENCY_METADATA): string {
+  return CURRENCY_METADATA[unit]?.labelFa ?? `واحد نامعتبر (${String(unit)})`;
+}
 
 export function renderPersianTextReport(snapshot: CalculationSnapshot): string {
-  const marja = SELECTED_MARAJI[snapshot.taqlidContext.primaryMarjaId];
+  const marjaId = snapshot.taqlidContext?.primaryMarjaId;
+  const marja = marjaId ? SELECTED_MARAJI[marjaId] : undefined;
   const lines: string[] = [];
 
   lines.push('============================================================');
@@ -48,7 +53,9 @@ export function renderPersianTextReport(snapshot: CalculationSnapshot): string {
   lines.push('');
 
   lines.push('--- زمینه تقلید و دوره ---');
-  lines.push(`مرجع منتخب: ${marja.displayNameFa} (${marja.marjaId})`);
+  lines.push(
+    `مرجع منتخب: ${marja ? `${marja.displayNameFa} (${marja.marjaId})` : `نامعتبر/ثبت‌نشده (${String(marjaId ?? '')})`}`
+  );
   lines.push(`حالت دوره: ${snapshot.taqlidContext.periodPolicy.periodMode} | تقویم: ${snapshot.taqlidContext.periodPolicy.calendarSystem}`);
   lines.push(
     `بازه دوره: ${snapshot.taqlidContext.periodPolicy.periodStartDate} تا ${snapshot.taqlidContext.periodPolicy.periodEndDate}`
@@ -66,7 +73,8 @@ export function renderPersianTextReport(snapshot: CalculationSnapshot): string {
   lines.push('--- جزئیات ردیف‌ها ---');
   for (const item of snapshot.lines) {
     lines.push(`* [${item.lineId}] ${item.labelFa}`);
-    lines.push(`  وضعیت پردازش: ${RESOLUTION_LABELS_FA[item.resolutionStatus]} (${item.resolutionStatus})`);
+    const statusLabel = RESOLUTION_LABELS_FA[item.resolutionStatus] ?? 'وضعیت نامعتبر';
+    lines.push(`  وضعیت پردازش: ${statusLabel} (${item.resolutionStatus})`);
     lines.push(`  نوع بیان: ${item.rulingKind}`);
     if (item.packId && item.packVersion) {
       lines.push(`  بسته و نسخه: ${item.packId} (${item.packVersion})`);
@@ -80,21 +88,18 @@ export function renderPersianTextReport(snapshot: CalculationSnapshot): string {
       lines.push(`  متن ورودی خام محفوظ: «${item.rawInputPreserved}»`);
     }
     if (item.baseAmount) {
-      const unitInfo = CURRENCY_METADATA[item.baseAmount.unit];
       lines.push(
-        `  مبلغ مبنا: ${item.baseAmount.amount.toExactDisplayString()} ${item.baseAmount.unit} (${unitInfo.labelFa})`
+        `  مبلغ مبنا: ${item.baseAmount.amount.toExactDisplayString()} ${item.baseAmount.unit} (${formatCurrencyLabelFa(item.baseAmount.unit)})`
       );
     }
     if (item.calculatedAmount) {
-      const unitInfo = CURRENCY_METADATA[item.calculatedAmount.unit];
       lines.push(
-        `  مقدار محاسبه‌شده مصنوعی (دقیق): ${item.calculatedAmount.amount.toExactDisplayString()} ${item.calculatedAmount.unit} (${unitInfo.labelFa})`
+        `  مقدار محاسبه‌شده مصنوعی (دقیق): ${item.calculatedAmount.amount.toExactDisplayString()} ${item.calculatedAmount.unit} (${formatCurrencyLabelFa(item.calculatedAmount.unit)})`
       );
     }
     if (item.externalReferralEstimate) {
-      const unitInfo = CURRENCY_METADATA[item.externalReferralEstimate.unit];
       lines.push(
-        `  برآورد صرفاً جهت ارائه بیرونی به وکیل شرعی: ${item.externalReferralEstimate.amount.toExactDisplayString()} ${item.externalReferralEstimate.unit} (${unitInfo.labelFa})`
+        `  برآورد صرفاً جهت ارائه بیرونی به وکیل شرعی: ${item.externalReferralEstimate.amount.toExactDisplayString()} ${item.externalReferralEstimate.unit} (${formatCurrencyLabelFa(item.externalReferralEstimate.unit)})`
       );
     }
     if (item.externalReferral) {
@@ -118,9 +123,8 @@ export function renderPersianTextReport(snapshot: CalculationSnapshot): string {
     lines.push('هیچ قلم روشنِ دارای پوشش برای جمع وجود ندارد.');
   } else {
     for (const subtotal of snapshot.knownSubtotalsByCurrency) {
-      const unitInfo = CURRENCY_METADATA[subtotal.unit];
       lines.push(
-        `- ${subtotal.labelFa}: ${subtotal.exactAmount.toExactDisplayString()} ${subtotal.unit} (${unitInfo.labelFa}) [ردیف‌ها: ${subtotal.lineIds.join('، ')}]`
+        `- ${subtotal.labelFa}: ${subtotal.exactAmount.toExactDisplayString()} ${subtotal.unit} (${formatCurrencyLabelFa(subtotal.unit)}) [ردیف‌ها: ${subtotal.lineIds.join('، ')}]`
       );
     }
   }
